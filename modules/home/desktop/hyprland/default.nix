@@ -60,9 +60,16 @@ with lib; {
                       then pkgs.hyprland
                       else inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-            configType = "hyprlang"; # TODO: Migrate to Lua configuration
+            configType = "lua";
             settings = let
+                inherit (lib.generators) mkLuaInline;
+                toLua = lib.generators.toLua { };
+                luaArgs = args: { _args = args; };
+
                 MOD = "SUPER";
+                bindKey = keys: dispatcher: luaArgs [ keys (mkLuaInline dispatcher) ];
+                bindExec = keys: command: bindKey keys "hl.dsp.exec_cmd(${toLua command})";
+                bindMouse = keys: dispatcher: luaArgs [ keys (mkLuaInline dispatcher) { mouse = true; } ];
 
                 notify =
                     message:
@@ -70,196 +77,199 @@ with lib; {
                     color_code:
                     "${pkgs.hyprland}/bin/hyprctl notify ${toString icon_code} 3000 rgb\\(${color_code}\\) ${message}";
 
+                screenshot = target:
+                    "${pkgs.coreutils}/bin/env DEFAULT_TARGET_DIR=${config.home.sessionVariables.XDG_SCREENSHOTS_DIR} ${pkgs.grimblast}/bin/grimblast copysave -n ${target}";
+
+                enabledMonitors = builtins.filter (monitor: monitor.enable) monitors.monitors;
+
                 # Caps to the largest workspace ID from all enabled monitors.
-                workspaceCount = let
-                    workspaces = monitors.monitors
-                        |> builtins.filter (monitor: monitor.enable)
-                        |> builtins.map (monitor: monitor.workspaces)
-                        |> flatten;
-                in foldl' max 0 workspaces;
+                workspaceCount = foldl' max 0 (concatMap (monitor: monitor.workspaces) enabledMonitors);
+
+                runCommands = indent: commands:
+                    concatMapStringsSep "\n" (command: "${indent}hl.exec_cmd(${toLua command})") commands;
             in {
                 env = [
-                    "AWWW_TRANSITION_DURATION, 2"
-                    "AWWW_TRANSITION_FPS, ${toString (monitors.maxRefreshRate / 2)}"
-                    "AWWW_TRANSITION, grow"
-
-                    # INFO: https://wiki.nixos.org/wiki/Wayland#X_and_Wayland_support
-                    # Basically allows electron-based apps to run on a wayland-native backend.
-                    "NIXOS_OZONE_WL, 1"
-
-                    "HYPRCURSOR_THEME, ${toString config.home.pointerCursor.name}"
-                    "HYPRCURSOR_SIZE, ${toString config.home.pointerCursor.size}" # BUG: Gets fucking ignored.
+                    (luaArgs [ "AWWW_TRANSITION_DURATION" "2" ])
+                    (luaArgs [ "AWWW_TRANSITION_FPS" (toString (monitors.maxRefreshRate / 2)) ])
+                    (luaArgs [ "AWWW_TRANSITION" "grow" ])
+                    (luaArgs [ "NIXOS_OZONE_WL" "1" ])
+                    (luaArgs [ "HYPRCURSOR_THEME" (toString config.home.pointerCursor.name) ])
+                    (luaArgs [ "HYPRCURSOR_SIZE" (toString config.home.pointerCursor.size) ])
                 ];
 
-                input = {
-                    kb_layout = "us,ru";
-                    kb_options = "grp:win_space_toggle";
+                config = {
+                    input = {
+                        kb_layout = "us,ru";
+                        kb_options = "grp:win_space_toggle";
+                        accel_profile = "flat";
+                        sensitivity = -0.75;
+                        follow_mouse = 1;
+                        repeat_rate = 50;
+                        repeat_delay = 250;
+                    };
 
-                    accel_profile = "flat";
-                    sensitivity = -0.75;
+                    general = {
+                        border_size = 3;
+                        col = {
+                            active_border = "rgb(${ui.bg.surface2})";
+                            inactive_border = "rgb(${ui.bg.surface0})";
+                        };
+                    };
 
-                    # NOTE (from https://wiki.hyprland.org/0.49.0/Configuring/Variables/#input):
-                    # 0 - Cursor movement will not change focus.
-                    # 1 - Cursor movement will always change focus to the window under the cursor.
-                    # 2 - Cursor focus will be detached from keyboard focus. Clicking on a window will move keyboard focus to that window.
-                    # 3 - Cursor focus will be completely separate from keyboard focus. Clicking on a window will not change keyboard focus.
-                    follow_mouse = 1;
+                    animations.enabled = true;
 
-                    repeat_rate = 50;
-                    repeat_delay = 250;
+                    debug = {
+                        disable_logs = false;
+                        enable_stdout_logs = true;
+                    };
+
+                    misc = {
+                        force_default_wallpaper = 0;
+                        disable_hyprland_logo = true;
+                        background_color = "rgb(${ui.bg.base})";
+                    };
                 };
 
-                monitor = monitors.monitors |> builtins.map
-                    (monitor: let
-                        inherit (monitor)
-                            port
-                            width
-                            height
-                            refreshRate
-                            offsetX
-                            offsetY
-                            scale
-                            ;
-                    in if monitor.enable
-                       then "${port}, ${toString width}x${toString height}@${toString refreshRate}, ${toString offsetX}x${toString offsetY}, ${toString scale}"
-                       else "${port}, disable");
+                monitor = monitors.monitors
+                    |> builtins.map (monitor: let inherit (monitor)
+                        port
+                        width
+                        height
+                        refreshRate
+                        offsetX
+                        offsetY
+                        scale
+                        ;
+                    in if monitor.enable then {
+                        output = port;
+                        mode = "${toString width}x${toString height}@${toString refreshRate}";
+                        position = "${toString offsetX}x${toString offsetY}";
+                        scale = toString scale;
+                    } else {
+                        output = port;
+                        disabled = true;
+                    });
 
-                workspace = monitors.monitors
-                    |> builtins.filter (monitor: monitor.enable)
-                    |> builtins.map (monitor: monitor.workspaces
-                        |> builtins.map (workspace: "${toString workspace}, monitor:${monitor.port}, persistent:true"))
-                    |> lib.flatten;
+                workspace_rule = enabledMonitors
+                    |> concatMap (monitor: builtins.map (workspace: {
+                        workspace = toString workspace;
+                        monitor = monitor.port;
+                        persistent = true;
+                    }) monitor.workspaces
+                );
 
-                bind = builtins.concatLists [
+                bind = [
                     # General binds.
-                    [
-                        "${MOD} CTRL SHIFT, E, exit"
-                        "${MOD}           , F, fullscreen"
-                        "${MOD}           , T, togglefloating"
-                        "${MOD}      SHIFT, Q, killactive"
-                        "${MOD} CTRL SHIFT, Q, forcekillactive"
-                        "${MOD}      SHIFT, L, exec, ${pkgs.hyprlock}/bin/hyprlock"
+                    (bindKey  "${MOD} + CTRL + SHIFT + E" "hl.dsp.exit()")
+                    (bindKey  "${MOD} + F"               ''hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })'')
+                    (bindKey  "${MOD} + T"               ''hl.dsp.window.float({ action = "toggle" })'')
+                    (bindKey  "${MOD} + SHIFT + Q"        "hl.dsp.window.close()")
+                    (bindKey  "${MOD} + CTRL + SHIFT + Q" "hl.dsp.window.kill()")
+                    (bindExec "${MOD} + SHIFT + L"        "${pkgs.hyprlock}/bin/hyprlock")
 
-                        # Screenshotting and other screen manipulations.
-                        "                 , Print, exec, ${pkgs.coreutils}/bin/env DEFAULT_TARGET_DIR=${config.home.sessionVariables.XDG_SCREENSHOTS_DIR} ${pkgs.grimblast}/bin/grimblast copysave -n area"
-                        "${MOD}      SHIFT, S,     exec, ${pkgs.coreutils}/bin/env DEFAULT_TARGET_DIR=${config.home.sessionVariables.XDG_SCREENSHOTS_DIR} ${pkgs.grimblast}/bin/grimblast copysave -n area"
-                        "       CTRL      , Print, exec, ${pkgs.coreutils}/bin/env DEFAULT_TARGET_DIR=${config.home.sessionVariables.XDG_SCREENSHOTS_DIR} ${pkgs.grimblast}/bin/grimblast copysave -n screen"
-                        "${MOD} CTRL SHIFT, S    , exec, ${pkgs.coreutils}/bin/env DEFAULT_TARGET_DIR=${config.home.sessionVariables.XDG_SCREENSHOTS_DIR} ${pkgs.grimblast}/bin/grimblast copysave -n screen"
-                        "${MOD}      SHIFT, P,     exec, ${pkgs.hyprpicker}/bin/hyprpicker --autocopy"
-                    ]
+                    # Screenshotting and other screen manipulations.
+                    (bindExec "Print"                     (screenshot "area"))
+                    (bindExec "${MOD} + SHIFT + S"        (screenshot "area"))
+                    (bindExec "CTRL + Print"              (screenshot "screen"))
+                    (bindExec "${MOD} + CTRL + SHIFT + S" (screenshot "screen"))
+                    (bindExec "${MOD} + SHIFT + P"        "${pkgs.hyprpicker}/bin/hyprpicker --autocopy")
 
                     # Applications.
-                    [
-                        "${MOD}           , RETURN, exec, ${lib.getExe config.aeon.apps.defaultTerminal}"
-                        "       CTRL SHIFT, 2,      exec, ${if config.aeon.apps.gimp.enable then "gimp" else (notify "GIMP is not enabled" 3 ui.error)}"
-                        "${MOD} CTRL SHIFT, 2,      exec, ${if config.aeon.apps.obsidian.enable then "obsidian" else (notify "Obsidian is not enabled" 3 ui.error)}"
-                        "       CTRL SHIFT, 3,      exec, ${lib.getExe pkgs.firefox}"
-                        "       CTRL SHIFT, 4,      exec, ${lib.getExe pkgs.telegram-desktop}"
-                        "       CTRL SHIFT, 5,      exec, ${if config.aeon.apps.office.enable then "libreoffice" else (notify "Office apps are not enabled" 3 ui.error)}"
-                        "${MOD} CTRL SHIFT, 5,      exec, ${if config.aeon.apps.office.enable then "onlyoffice-desktopeditors" else (notify "Office apps are not enabled" 3 ui.error)}"
-                        "       CTRL SHIFT, 6,      exec, ${lib.getExe pkgs.virt-manager}"
-                        "       CTRL SHIFT, 7,      exec, ${if config.aeon.games.minecraft.enable then "prismlauncher" else (notify "Minecraft is not enabled" 3 ui.error)}"
-                        "       CTRL SHIFT, 8,      exec, ${lib.getExe pkgs.keepassxc}"
-                        "       CTRL SHIFT, 9,      exec, ${if config.aeon.apps.freetube.enable then "freetube" else (notify "FreeTube is not enabled" 3 ui.error)}"
-                    ]
-
-                    # Generate bindings for switching or moving active window to a workspace.
-                    (workspaceCount
-                        |> builtins.genList (_id: let
-                            id = _id + 1;
-                            key = if (id == 10) then 0 else id;
-                            workspace_id = toString id;
-                        in [
-                            "${MOD},       ${toString key}, workspace,       ${workspace_id}"
-                            "${MOD} SHIFT, ${toString key}, movetoworkspace, ${workspace_id}"
-                        ])
-                        |> builtins.concatLists)
-
+                    (bindExec "${MOD} + Return"           (lib.getExe config.aeon.apps.defaultTerminal))
+                    (bindExec "CTRL + SHIFT + 2"          (if config.aeon.apps.gimp.enable then "gimp" else notify "GIMP is not enabled" 3 ui.error))
+                    (bindExec "${MOD} + CTRL + SHIFT + 2" (if config.aeon.apps.obsidian.enable then "obsidian" else notify "Obsidian is not enabled" 3 ui.error))
+                    (bindExec "CTRL + SHIFT + 3"          (lib.getExe pkgs.firefox))
+                    (bindExec "CTRL + SHIFT + 4"          (lib.getExe pkgs.telegram-desktop))
+                    (bindExec "CTRL + SHIFT + 5"          (if config.aeon.apps.office.enable then "libreoffice" else notify "Office apps are not enabled" 3 ui.error))
+                    (bindExec "${MOD} + CTRL + SHIFT + 5" (if config.aeon.apps.office.enable then "onlyoffice-desktopeditors" else notify "Office apps are not enabled" 3 ui.error))
+                    (bindExec "CTRL + SHIFT + 6"          (lib.getExe pkgs.virt-manager))
+                    (bindExec "CTRL + SHIFT + 7"          (if config.aeon.games.minecraft.enable then "prismlauncher" else notify "Minecraft is not enabled" 3 ui.error))
+                    (bindExec "CTRL + SHIFT + 8"          (lib.getExe pkgs.keepassxc))
+                    (bindExec "CTRL + SHIFT + 9"          (if config.aeon.apps.freetube.enable then "freetube" else notify "FreeTube is not enabled" 3 ui.error))
+                ]
+                # Generate bindings for switching workspaces and moving windows to them.
+                ++ builtins.concatLists (builtins.genList (index: let
+                    id = toString (index + 1);
+                    key = if index == 9 then "0" else id;
+                in [
+                    (bindKey "${MOD} + ${key}"         "hl.dsp.focus({ workspace = ${id} })")
+                    (bindKey "${MOD} + SHIFT + ${key}" "hl.dsp.window.move({ workspace = ${id}, follow = true })")
+                ]) workspaceCount)
+                ++ [
                     # Brightness controls.
-                    [
-                        ", XF86MonBrightnessUp,   exec, ${lib.getExe pkgs.brillo} -q -A 10 -u 100000"
-                        ", XF86MonBrightnessDown, exec, ${lib.getExe pkgs.brillo} -q -U 10 -u 100000"
-                    ]
+                    (bindExec "XF86MonBrightnessUp"   "${lib.getExe pkgs.brillo} -q -A 10 -u 100000")
+                    (bindExec "XF86MonBrightnessDown" "${lib.getExe pkgs.brillo} -q -U 10 -u 100000")
 
                     # Audio controls.
-                    [
-                        "${MOD} SHIFT, M,        exec, ${pkgs.avizo}/bin/volumectl toggle-mute"
-                        ", XF86AudioMute,        exec, ${pkgs.avizo}/bin/volumectl toggle-mute"
-                        ", XF86AudioMicMute,     exec, ${pkgs.avizo}/bin/volumectl -m toggle-mute"
-                        ", XF86AudioRaiseVolume, exec, ${pkgs.avizo}/bin/volumectl -u up"
-                        ", XF86AudioLowerVolume, exec, ${pkgs.avizo}/bin/volumectl -u down"
-                    ]
-                ];
+                    (bindExec "${MOD} + SHIFT + M"   "${pkgs.avizo}/bin/volumectl toggle-mute")
+                    (bindExec "XF86AudioMute"        "${pkgs.avizo}/bin/volumectl toggle-mute")
+                    (bindExec "XF86AudioMicMute"     "${pkgs.avizo}/bin/volumectl -m toggle-mute")
+                    (bindExec "XF86AudioRaiseVolume" "${pkgs.avizo}/bin/volumectl -u up")
+                    (bindExec "XF86AudioLowerVolume" "${pkgs.avizo}/bin/volumectl -u down")
 
-                bindm = [
                     # Mouse support for grabbing and resizing windows.
-                    "${MOD}, mouse:272, movewindow"
-                    "${MOD}, mouse:273, resizewindow"
+                    (bindMouse "${MOD} + mouse:272" "hl.dsp.window.drag()")
+                    (bindMouse "${MOD} + mouse:273" "hl.dsp.window.resize()")
                 ];
 
-                exec-once = [
-                    "noctalia"
-                    "${pkgs.awww}/bin/awww-daemon"
-                    "${lib.getExe pkgs.firefox}"
-                    "${lib.getExe pkgs.telegram-desktop}"
-                    "${pkgs.avizo}/bin/avizo-service"
+                on = [
+                    (luaArgs [
+                        "hyprland.start"
+                        (mkLuaInline ''
+                            function()
+                            ${runCommands "    " [
+                                "noctalia"
+                                "${pkgs.awww}/bin/awww-daemon"
+                                (lib.getExe pkgs.firefox)
+                                (lib.getExe pkgs.telegram-desktop)
+                                "${pkgs.avizo}/bin/avizo-service"
+                            ]}
+                            end
+                        '')
+                    ])
+                    (luaArgs [
+                        "config.reloaded"
+                        # Run after the event loop starts so hyprctl can connect on initial load.
+                        (mkLuaInline ''
+                            function()
+                                hl.timer(function()
+                            ${runCommands "        " [
+                                "${pkgs.hyprland}/bin/hyprctl setcursor ${config.home.pointerCursor.name} ${toString config.home.pointerCursor.size}"
+                                "sleep 0.5 && ${pkgs.awww}/bin/awww img ~/.wallpaper"
+                            ]}
+                                end, { timeout = 1, type = "oneshot" })
+                            end
+                        '')
+                    ])
                 ];
 
-                exec = [
-                    "${pkgs.hyprland}/bin/hyprctl setcursor ${config.home.pointerCursor.name} ${toString config.home.pointerCursor.size}"
-                    "sleep 0.5 && ${pkgs.awww}/bin/awww img ~/.wallpaper"
-                ];
-
-                general = {
-                    border_size = 3;
-                    "col.active_border" = "rgb(${ui.bg.surface2})";
-                    "col.inactive_border" = "rgb(${ui.bg.surface0})";
-                };
-
-                bezier = [
-                    "cubic, 0.65, 0, 0.35, 1"
-                    "sine, 0.37, 0, 0.63, 1"
-                    "quad, 0.45, 0, 0.55, 1"
-                    "expo, 0.22, 1, 0.36, 1"
-                ];
-
-                animations = {
-                    enabled = true;
+                curve = mapAttrsToList (name: points: luaArgs [ name { type = "bezier"; inherit points; } ]) {
+                    cubic = [ [ 0.65 0 ] [ 0.35 1 ] ];
+                    sine  = [ [ 0.37 0 ] [ 0.63 1 ] ];
+                    quad  = [ [ 0.45 0 ] [ 0.55 1 ] ];
+                    expo  = [ [ 0.22 1 ] [ 0.36 1 ] ];
                 };
 
                 animation = [
-                    # NAME       ONOFF  SPEED  CURVE   STYLE(opt)
-                    "windows,    1,     3,     expo,   slide"
-                    "fade,       1,     3,     expo         "
-                    "workspaces, 1,     4,     expo,   slide"
-                    "border,     1,     8,     default      "
+                    { leaf = "windows";    enabled = true; speed = 3; bezier = "expo"; style = "slide"; }
+                    { leaf = "fade";       enabled = true; speed = 3; bezier = "expo"; }
+                    { leaf = "workspaces"; enabled = true; speed = 4; bezier = "expo"; style = "slide"; }
+                    { leaf = "border";     enabled = true; speed = 8; bezier = "default"; }
                 ];
 
-                windowrule = let rsensor = { width = 640; height = 384; };
-                in [
-                    "match:title bevy-rsensor, float on"
-                    "match:title bevy-rsensor, size ${toString rsensor.width} ${toString rsensor.height}"
-                    # "match:title bevy-rsensor, move ((monitor_w-window_w)-(${toString (general.border_size * 2)})) (${toString (general.border_size * 2)})"
-                    "match:title bevy-rsensor, move (monitor_w-window_w)*2-26 58"
-                    "match:title bevy-rsensor, border_color rgb(${colors.peach})"
-                    "match:title bevy-rsensor, no_initial_focus on"
-
-                    "match:class firefox, workspace 3 silent"
-                    "match:class org.telegram.desktop, workspace 4 silent"
-
-                    "match:class FreeTube, fullscreen on"
+                window_rule = [
+                    {
+                        match.title = "bevy-rsensor";
+                        float = true;
+                        size = [ 640 384 ];
+                        move = [ "(monitor_w-window_w)*2-26" 58 ];
+                        border_color = "rgb(${colors.peach})";
+                        no_initial_focus = true;
+                    }
+                    { match.class = "firefox"; workspace = "3 silent"; }
+                    { match.class = "org.telegram.desktop"; workspace = "4 silent"; }
+                    { match.class = "FreeTube"; fullscreen = true; }
                 ];
-
-                debug = {
-                    disable_logs = false;
-                    enable_stdout_logs = true;
-                };
-
-                misc = {
-                    force_default_wallpaper = 0;
-                    disable_hyprland_logo = true;
-                    background_color = "rgb(${ui.bg.base})";
-                };
             };
 
             plugins = if (source == "nixpkgs") then [
