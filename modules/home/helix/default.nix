@@ -247,7 +247,7 @@ with lib; {
         };
 
         home.packages = with pkgs; [
-            aeon.nil
+            nil
             # black  # ISSUE: Fails to build.
             marksman # Markdown LSP.
             pyright
