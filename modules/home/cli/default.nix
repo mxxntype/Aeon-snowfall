@@ -56,7 +56,6 @@
             srm      # Secure `rm`.
 
             # Text & image processors.
-            aeon.repalette # Recolor images to a certain palette.
             bc             # Arbitrary precision calculator.
             exiftool       # View EXIF metadata of files.
             heh            # Hex editor.
