@@ -37,7 +37,7 @@
         stylesheets.enable = true;
     };
 
-    wayland.windowManager.hyprland.settings.input.sensitivity = lib.mkForce 0;
+    wayland.windowManager.hyprland.settings.config.input.sensitivity = lib.mkForce 0;
 
     home = {
         packages = with pkgs; [ arduino-ide ];
