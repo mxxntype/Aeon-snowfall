@@ -1,4 +1,4 @@
-{ inputs, config, lib, pkgs, ... }: with lib;
+{ config, lib, pkgs, ... }: with lib;
 
 {
     options.aeon.dev.rust = {
@@ -165,7 +165,7 @@
                     espflash
                     probe-rs-tools
 
-                    aeon.dioxus-cli_7 # Tool for developing, testing, and publishing Dioxus apps.
+                    dioxus-cli        # Tool for developing, testing, and publishing Dioxus apps.
                     tailwindcss_4     # CLI tool for the CSS framework with composable CSS classes (for Dioxus).
 
                     # HACK: DX (the above thing) requires the wasm-bindgen CLI, and is quite picky
