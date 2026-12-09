@@ -3,13 +3,13 @@
 
 { pkgs, ... }: let
 
-job-id = "16023084740";
+job-id = "18728953744";
 
 in pkgs.appimageTools.wrapType2 {
     pname = "openrgb";
     version = "git-${job-id}";
     src = pkgs.fetchurl {
         url = "https://gitlab.com/CalcProgrammer1/OpenRGB/-/jobs/${job-id}/artifacts/raw/OpenRGB-x86_64.AppImage";
-        hash = "sha256-6mWMB1/v2dXD/a6Nt14h6CcvGbTpEeP/SziC5C/UyXs=";
+        hash = "sha256-cRSuRqiKo8MU7axT1b9DVdc6Ld0E218mxrsaLPi2S/o=";
     };
 }
