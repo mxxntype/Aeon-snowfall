@@ -145,6 +145,7 @@ with lib; {
                         mode = "${toString width}x${toString height}@${toString refreshRate}";
                         position = "${toString offsetX}x${toString offsetY}";
                         scale = toString scale;
+                        supports_hdr = -1;
                     } else {
                         output = port;
                         disabled = true;
@@ -178,7 +179,7 @@ with lib; {
                     (bindExec "${MOD} + Return"           (lib.getExe config.aeon.apps.defaultTerminal))
                     (bindExec "CTRL + SHIFT + 2"          (if config.aeon.apps.gimp.enable then "gimp" else notify "GIMP is not enabled" 3 ui.error))
                     (bindExec "${MOD} + CTRL + SHIFT + 2" (if config.aeon.apps.obsidian.enable then "obsidian" else notify "Obsidian is not enabled" 3 ui.error))
-                    (bindExec "CTRL + SHIFT + 3"          (lib.getExe pkgs.firefox))
+                    (bindExec "CTRL + SHIFT + 3"          (lib.getExe pkgs.aeon.helium))
                     (bindExec "CTRL + SHIFT + 4"          (lib.getExe pkgs.telegram-desktop))
                     (bindExec "CTRL + SHIFT + 5"          (if config.aeon.apps.office.enable then "libreoffice" else notify "Office apps are not enabled" 3 ui.error))
                     (bindExec "${MOD} + CTRL + SHIFT + 5" (if config.aeon.apps.office.enable then "onlyoffice-desktopeditors" else notify "Office apps are not enabled" 3 ui.error))
@@ -220,7 +221,7 @@ with lib; {
                             ${runCommands "    " [
                                 "noctalia"
                                 "${pkgs.awww}/bin/awww-daemon"
-                                (lib.getExe pkgs.firefox)
+                                (lib.getExe pkgs.aeon.helium)
                                 (lib.getExe pkgs.telegram-desktop)
                                 "${pkgs.avizo}/bin/avizo-service"
                             ]}
