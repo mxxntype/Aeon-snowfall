@@ -150,6 +150,8 @@
             default_layout "${defaultLayoutName}"
             pane_frames false
 
+            show_startup_tips false
+
             theme "nix"
             themes {
                 nix {
