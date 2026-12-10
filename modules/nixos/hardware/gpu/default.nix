@@ -77,7 +77,7 @@
             environment.systemPackages = with pkgs; [ aeon.smart-offload ] ++
                 # Exclude `nvtop` from minimal systems.
                 (if !(builtins.elem config.networking.hostName [ "illusion" "virus" ])
-                    then [ nvtopPackages.full ]
+                    then [ nvtop ]
                     else [ ]);
         })
 
