@@ -19,20 +19,7 @@
                 enable = true;
                 package = pkgs.nushell;
 
-                # HACK: Nushell doesn't pick up some environment variables sometimes.
-                #
-                # This takes general Home-manager variables and makes them Nushell's too.
-                environmentVariables = let
-                    escapedVariables = { }
-                        |> lib.recursiveUpdate config.home.sessionVariables
-                        |> builtins.mapAttrs (_: toString);
-                    badVariables = [
-                        # HACK: This one is set to something hella fucking weird, and having it
-                        # present seems to break the cursor in some apps, like the Zen browser.
-                        "XCURSOR_PATH"
-                        "LD_LIBRARY_PATH"
-                    ];
-                in builtins.removeAttrs escapedVariables badVariables;
+                loadSessionVariables = true;
                 
                 shellAliases = {
                     cp = "${pkgs.aeon.cpx}/bin/cpx";
