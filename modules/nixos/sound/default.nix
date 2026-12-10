@@ -14,7 +14,7 @@ with lib; {
             enable = true;
             wireplumber.enable = true;
             pulse.enable = true;
-            jack.enable = true;
+            jack.enable = false; # WARN: deprecated because it introduces global impurity via `LD_LIBRARY_PATH`
             alsa = {
                 enable = true;
                 support32Bit = true;
