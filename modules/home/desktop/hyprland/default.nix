@@ -273,11 +273,11 @@ with lib; {
             };
 
             plugins = if (source == "nixpkgs") then [
-                pkgs.hyprlandPlugins.hy3
-                pkgs.hyprlandPlugins.borders-plus-plus
+                # pkgs.hyprlandPlugins.hy3
+                # pkgs.hyprlandPlugins.borders-plus-plus
             ] else [
-                inputs.hyprland-hy3.packages.${pkgs.stdenv.hostPlatform.system}.hy3
-                inputs.hyprland-plugins.packages.${pkgs.stdenv.hostPlatform.system}.borders-plus-plus
+                # inputs.hyprland-hy3.packages.${pkgs.stdenv.hostPlatform.system}.hy3
+                # inputs.hyprland-plugins.packages.${pkgs.stdenv.hostPlatform.system}.borders-plus-plus
             ];
         };
 
