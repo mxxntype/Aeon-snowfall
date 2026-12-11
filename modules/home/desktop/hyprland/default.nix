@@ -267,7 +267,7 @@ with lib; {
                         border_color = "rgb(${colors.peach})";
                         no_initial_focus = true;
                     }
-                    { match.class = "firefox"; workspace = "3 silent"; }
+                    { match.class = "helium"; workspace = "3 silent"; }
                     { match.class = "org.telegram.desktop"; workspace = "4 silent"; }
                     { match.class = "FreeTube"; fullscreen = true; }
                 ];
