@@ -22,7 +22,7 @@ _: {
 
         apps = {
             gimp.enable = true;
-            librewolf.enable = true;
+            helium.enable = true;
             obsidian.enable = true;
             office.enable = true;
             wezterm.enable = true;
