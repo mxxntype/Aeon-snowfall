@@ -35,35 +35,10 @@
 
         # Garbage-collect the system.
         def "${functionName} gc" []: nothing -> nothing {
+            nh clean all
             home-manager expire-generations 0
             sudo nix-collect-garbage -d
             nix store optimise
-        }
-
-        # Perform a system rebuild.
-        def "${functionName} rebuild" [
-            --flake (-f): directory = /home/${lib.aeon.user}/Aeon # Path to flake.
-            --rebuild-system (-S) # Rebuilt the NixOS configuration.
-            --rebuild-home (-H) # Rebuild the Home-manager configuration.
-        ]: nothing -> nothing {
-            let vpn_status = aeon vpn status;
-            let vpn_active = $vpn_status.vpn | values | any {|active| $active};
-            if $vpn_active {
-                print $"(ansi red)note: (ansi reset)a VPN service is active. You may lose Internet connectivity during system activation."
-            }
-
-            if (not $rebuild_home) and (not $rebuild_system) {
-                print $"(ansi red)note: (ansi reset)No action specified. Run with --help for options."
-            }
-            if $rebuild_home { ${lib.getExe pkgs.nh} home switch $flake --ask --backup-extension backup }
-            if $rebuild_system { ${lib.getExe pkgs.nh} os switch $flake --ask }
-
-            let vpn_status = aeon vpn status;
-            let vpn_active = $vpn_status.vpn | values | any {|active| $active};
-            if $vpn_active and $vpn_status.tailscale {
-                print $"(ansi red)note: (ansi reset)Disabling Tailscale, Internet connectivity should be restored shortly."
-                tailscale down
-            }
         }
 
         # Check the status of the VPN (and Tailscale).
@@ -112,17 +87,6 @@
             } catch {
                 print $"(ansi red)ERROR:(ansi reset) Can't interact with the VPN service. Is this one configured?"
             }
-        }
-
-        # Run a QEMU VM with a NixOS system.
-        def "${functionName} vm" [
-            system: string = "illusion" # Which system to virtualize.
-            --flake (-f): directory = "${lib.aeon.flakePath}" # Path to flake.
-            --fresh (-F) # Delete ./<system>.qcow2 if found.
-        ]: nothing -> nothing {
-            if $fresh { do -i { rm $"($system)" } }
-            nixos-rebuild build-vm --flake $"($flake)\#($system)"
-            ${pkgs.bash}/bin/bash $"./result/bin/run-($system)-vm"
         }
 
         # Wait until there are no active login sessions.
