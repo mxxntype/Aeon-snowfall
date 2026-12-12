@@ -27,9 +27,7 @@
 
         apps = {
             wezterm.enable = true;
-            gimp.enable = true;
-            librewolf.enable = true;
-            office.enable = true;
+            helium.enable = true;
             obsidian.enable = true;
         };
 
