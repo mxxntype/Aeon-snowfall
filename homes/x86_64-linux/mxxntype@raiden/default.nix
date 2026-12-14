@@ -21,15 +21,11 @@ _: {
         ];
 
         apps = {
-            gimp.enable = true;
             helium.enable = true;
             obsidian.enable = true;
-            office.enable = true;
             wezterm.enable = true;
             discord.enable = true;
         };
-
-        dev.android.enable = true;
 
         games.minecraft.enable = true;
 
@@ -51,7 +47,6 @@ _: {
         };
 
         music.enable = true;
-        scream.enable = true;
         stylesheets.enable = true;
     };
 
